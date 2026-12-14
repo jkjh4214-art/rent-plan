@@ -25,6 +25,7 @@
     price: 0,
     contract: 'self',
     spouse: { on: false, gross: 50000000, rent: 6000000, city: true, cohabit: true, house: true },
+    youth: false,          // 2027년 청년 17% 비교용(만 15~34세)
     cardCredit: 0,
     cardDebit: 0,
     cardMarket: 0,
@@ -81,6 +82,7 @@
     state.cardMarket = toWon($('card-market') ? $('card-market').value : '0');
     state.cardTransit = toWon($('card-transit') ? $('card-transit').value : '0');
     state.taxable = toWon($('taxable') ? $('taxable').value : '0');
+    state.youth = !!($('youth') && $('youth').checked);
 
     show('owner-ded-wrap', state.status === 'member');
     show('spouse-fields', state.spouse.on);
@@ -110,6 +112,7 @@
     if ($('card-market')) $('card-market').value = toMan(state.cardMarket);
     if ($('card-transit')) $('card-transit').value = toMan(state.cardTransit);
     if ($('taxable')) $('taxable').value = toMan(state.taxable);
+    if ($('youth')) $('youth').checked = state.youth;
 
     show('owner-ded-wrap', state.status === 'member');
     show('spouse-fields', state.spouse.on);
@@ -139,7 +142,8 @@
       cashDebit: state.cardDebit,
       cashMarket: state.cardMarket,
       cashTransit: state.cardTransit,
-      taxable: state.taxable
+      taxable: state.taxable,
+      youth: state.youth
     };
   }
 
@@ -271,6 +275,9 @@
     /* 주의 */
     setHTML('notes', res.notes.map(function (n) { return '<li>' + n + '</li>'; }).join(''));
 
+    /* 2027년 확대 비교 */
+    renderNext(res);
+
     /* 요약문 */
     var txt = E.summaryText(res, { url: shareUrl() });
     var out = $('summary-out');
@@ -280,13 +287,74 @@
     updateUrl();
   }
 
+  /* ── 2027년 확대 비교 ────────────────────────────────── */
+  function renderNext(res) {
+    var n = res.nextYear;
+    if (!n) return;
+    var cur = res.credit;
+
+    setText('next-now', won(cur.effective));
+    setText('next-up', won(n.effective));
+    setText('next-now-foot', '한도 ' + man(res.rentCap) + ' · ' + (res.rateLabel === '—' ? '공제율 없음' : res.rateLabel));
+    setText('next-up-foot', '한도 ' + man(n.rentCap) + ' · ' + (n.rateLabel === '—' ? '공제율 없음' : n.rateLabel));
+
+    var diffEl = $('next-diff');
+    if (diffEl) {
+      diffEl.classList.remove('up');
+      if (!res.eligibility.eligible) {
+        diffEl.textContent = '월세 세액공제 요건을 못 채우면 2027년에도 환급액이 없습니다.';
+      } else if (n.diff > 0) {
+        diffEl.classList.add('up');
+        diffEl.innerHTML = '2027년 지급분이면 연 <b>' + won(n.diff) + '</b> 더 돌려받습니다.';
+      } else {
+        diffEl.textContent = '지금 조건에서는 2027년에도 환급액이 같습니다.';
+      }
+    }
+
+    var rows = [
+      ['공제대상 월세 한도', man(res.rentCap), man(n.rentCap)],
+      ['내 월세 중 공제대상', man(cur.base), man(n.base)],
+      ['적용 공제율', res.rateLabel === '—' ? '—' : res.rateLabel, n.rateLabel === '—' ? '—' : n.rateLabel],
+      ['세액공제 (산출세액 한도)', won(cur.applied), won(n.applied)],
+      ['지방소득세 10%', won(cur.localTax), won(n.localTax)],
+      ['실질 환급액', won(cur.effective), won(n.effective)]
+    ];
+    setHTML('next-body', rows.map(function (r, i) {
+      var last = i === rows.length - 1;
+      var win = last && n.diff > 0 ? ' win' : '';
+      return '<tr' + (last ? ' class="total"' : '') + '><td>' + r[0] + '</td>' +
+        '<td class="num" data-label="2026년 지급분">' + r[1] + '</td>' +
+        '<td class="num' + win + '" data-label="2027년 지급분">' + r[2] + '</td></tr>';
+    }).join(''));
+
+    var notes = [];
+    notes.push('2027년에 지급한 월세는 2028년 1~2월 연말정산에서 반영됩니다. 2027년 1~2월 연말정산은 2026년 지급분이라 한도 ' + man(res.rentCap) + ' 그대로입니다.');
+    if (n.youth) {
+      notes.push('청년 17%는 2027.1.1.~2029.12.31. 지급분에 적용되고, 나이를 세는 기준일은 시행령으로 정해집니다(정부 설명 15~34세).');
+    } else if (res.rateLabel === '15%') {
+      notes.push('청년이 아니면 2027년에도 총급여 5,500만원 초과 구간은 15%입니다. 청년이면 소득 구간과 관계없이 17%가 됩니다.');
+    }
+    if (n.excess > 0) {
+      notes.push('2027년에도 한도를 넘는 ' + man(n.excess) + '은 세액공제 대상이 아닙니다. 그 부분만 현금영수증 소득공제로 돌릴 수 있습니다.');
+    }
+    if (n.spouse && n.spouse.eligible) {
+      notes.push('배우자(주말부부) 몫도 부부 합산 한도 ' + man(n.rentCap) + ' 안에서 ' + man(n.spouse.base) + ' × ' +
+        n.spouse.rateLabel + ' = ' + won(n.spouse.credit) + '으로 늘어납니다(2026년 ' + won(res.spouse.credit) + ').');
+    }
+    if (n.capped) {
+      notes.push('산출세액(' + won(res.tax.tax) + ')이 공제액보다 작아 2027년에도 산출세액까지만 반영됩니다.');
+    }
+    notes.push('근거: 조세특례제한법 개정안(의안 2223419) 제95조의2·부칙 제55조, 재정경제부 2026-12-03 보도참고. 공포와 시행령에 따라 달라질 수 있습니다.');
+    setHTML('next-notes', notes.map(function (t) { return '<li>' + t + '</li>'; }).join(''));
+  }
+
   /* ── URL ──────────────────────────────────────────────── */
   var PARAMS = [
     ['g', 'gross', 1], ['ti', 'income', 1], ['r', 'rent', 1], ['ch', 'children', 0],
     ['st', 'status', 0], ['od', 'ownerDed', 0], ['hm', 'homeless', 0], ['ar', 'area', 0],
     ['rg', 'region', 0], ['pr', 'price', 1], ['mv', 'movedIn', 0], ['ct', 'contract', 0],
     ['cc', 'cardCredit', 1], ['cd', 'cardDebit', 1], ['mk', 'cardMarket', 1], ['tr', 'cardTransit', 1],
-    ['tx', 'taxable', 1]
+    ['tx', 'taxable', 1], ['yt', 'youth', 0]
   ];
 
   function encodeState() {
@@ -347,6 +415,7 @@
     setBool('od', 'ownerDed');
     setBool('hm', 'homeless');
     setBool('mv', 'movedIn');
+    setBool('yt', 'youth');
     if (map.sp === '1') {
       state.spouse.on = true;
       if (map.sg !== undefined) state.spouse.gross = (Number(map.sg) || 0) * MAN;
@@ -468,9 +537,16 @@
     ctx.fillStyle = '#3c4552';
     ctx.font = '500 21px ' + F;
     ctx.fillText('2026년 귀속 · 세액공제 15~17% · 연 1,000만원 한도(세대주·배우자 합산)', 64, 1140);
+    if (res.nextYear) {
+      var ny = res.nextYear;
+      ctx.fillStyle = '#0f766e';
+      ctx.font = '700 23px ' + F;
+      ctx.fillText('2027년 지급분(한도 ' + man(ny.rentCap) + (ny.youth ? ' · 청년 17%' : '') + '): ' + won(ny.effective) +
+        (ny.diff > 0 ? ' (+' + won(ny.diff) + ')' : ''), 64, 1176);
+    }
     ctx.fillStyle = '#6b7482';
     ctx.font = '500 20px ' + F;
-    ctx.fillText('결정세액은 다른 소득공제·세액공제에 따라 달라지므로 참고용으로 쓰세요.', 64, 1176);
+    ctx.fillText('결정세액은 다른 소득공제·세액공제에 따라 달라지므로 참고용으로 쓰세요.', 64, 1216);
 
     cardDrawn = true;
   }
@@ -550,7 +626,7 @@
     var ids = ['gross', 'income', 'rent', 'children', 'status', 'owner-ded', 'homeless', 'moved',
       'area', 'region', 'price', 'contract', 'spouse-on', 'spouse-gross', 'spouse-rent',
       'spouse-city', 'spouse-cohabit', 'spouse-house', 'card-credit', 'card-debit',
-      'card-market', 'card-transit', 'taxable'];
+      'card-market', 'card-transit', 'taxable', 'youth'];
     ids.forEach(function (id) {
       var el = $(id);
       if (!el || !el.addEventListener) return;

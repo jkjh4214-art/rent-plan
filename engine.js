@@ -1,12 +1,15 @@
 /* ==========================================================================
    월세플랜 RentPlan — 계산 엔진 (engine.js)
    대상: 2026년 귀속(2026.1.1.~12.31. 지급분) 월세 세액공제 vs 현금영수증 소득공제
+         + 2027년 지급분 확대 기준 미리 비교(개정안)
    근거 법령:
      · 조세특례제한법 제95조의2(월세액에 대한 세액공제) [법률 제21223호, 2026.1.1. 시행]
      · 조세특례제한법 시행령 제95조(월세 세액공제) [대통령령 제36902호, 2026.12.3. 시행]
      · 조세특례제한법 제126조의2(신용카드 등 사용금액에 대한 소득공제)
      · 소득세법 제55조 기본세율, 지방세법 제103조의13(개인지방소득세 10%)
-   확인일: 2026-12-14 (국세청 연말정산 종합 안내·국가법령정보센터 조문 대조)
+     · 조세특례제한법 일부개정법률안(대안, 의안 2223419) 제95조의2·제122조의3·부칙 제55조
+       — 2026.12.2. 국회 본회의 의결(원안가결), 2026.12.11. 정부이송, 공포 전
+   확인일: 2026-12-14 (2026년 귀속분) / 2026-12-15 (2027년 개정안 교차 확인)
    의존성 없음. 브라우저(window.RentPlan)와 Node(module.exports) 모두 동작.
    ========================================================================== */
 (function (root, factory) {
@@ -37,8 +40,29 @@
 
     // ② 공제 한도 (2026년 귀속) — 세대주·배우자 합산 1,000만원
     rentCap: 10000000,
-    // 2027.1.1. 이후 지급분부터 1,400만원 (2026.12.2. 국회 의결, 공포 전) — 화면 안내용
+    // 2027.1.1. 이후 지급분부터 1,400만원 (2026.12.2. 국회 의결, 공포 전)
     rentCapNextYear: 14000000,
+
+    /* 2027년 지급분부터 적용되는 개정 기준 (공포·시행령 확인 중)
+       · 조특법 개정안(의안 2223419) 제95조의2 제1항: 공제대상 월세 한도 1,000만 → 1,400만원
+         (같은 조 제2항 배우자 합산 한도도 1,400만원으로 함께 개정)
+       · 같은 항 제2호: 대통령령으로 정하는 청년인 근로자가 2027.1.1.~2029.12.31. 지급한 월세액은
+         총급여 구간과 관계없이 100분의 17 (청년 나이 기준은 시행령 위임 — 정부 설명 15~34세)
+       · 부칙 제55조: 시행 전(2026.12.31. 이전) 지급분 한도는 종전 규정(1,000만원)에 따름 */
+    next: {
+      year: 2027,
+      appliesFrom: '2027-01-01',
+      youthUntil: '2029-12-31',
+      rentCap: 14000000,
+      youthRate: 0.17,
+      youthAgeFrom: 15,
+      youthAgeTo: 34,
+      status: 'passed_unpromulgated',
+      statusLabel: '공포·시행령 확인 중',
+      asOf: '2026-12-15',
+      source: '조특법 개정안(의안 2223419) 제95조의2·부칙 제55조 / 재정경제부 2026-12-03 보도참고',
+      billNo: '2223419'
+    },
 
     // ③ 대상 주택 (조특령 제95조 제2항)
     areaGeneral: 85,               // 국민주택규모 — 수도권 및 도시지역 85㎡
@@ -147,6 +171,24 @@
     var ti = num(totalIncome);
     if (g <= RULES.rateBreakGross && ti <= RULES.rateBreakIncome) return RULES.rateLow;
     return RULES.rateHigh;
+  }
+
+  /** 공제율 표기 */
+  function rateLabelOf(r) {
+    if (r === RULES.rateLow) return '17%';
+    if (r === RULES.rateHigh) return '15%';
+    if (r === RULES.next.youthRate) return '17%';
+    return '—';
+  }
+
+  /**
+   * 2027년 지급분 공제율 — 청년이면 총급여 구간과 관계없이 17%(개정안 제95조의2 제1항 제2호).
+   * 청년이 아니면 2026년과 같은 15%·17% 구분이 그대로 이어진다.
+   */
+  function creditRateNext(gross, totalIncome, eligible, youth) {
+    if (!eligible) return 0;
+    if (youth) return RULES.next.youthRate;
+    return creditRate(gross, totalIncome, true);
   }
 
   /* ------------------------------------------------------------------------
@@ -460,6 +502,39 @@
 
     var creditOptionEffective = creditEffective + excessEffective.total;
 
+    // ── C. 2027년 지급분 확대 기준 (개정안 — 공포·시행령 확인 중) ─────────
+    var youth = bool(input.youth);
+    var nextRate = creditRateNext(gross, input.totalIncome, el.eligible, youth);
+    var nextBase = rentBase(rent, RULES.next.rentCap);
+    var nextExcess = Math.max(0, rent - nextBase);
+    var nextRaw = Math.round(nextBase * nextRate);
+    var nextApplied = Math.min(nextRaw, tax.tax);   // 산출세액 한도
+    var nextLocal = Math.round(nextApplied * RULES.localRate);
+    var nextEffective = nextApplied + nextLocal;
+    var nextYear = {
+      year: RULES.next.year,
+      appliesFrom: RULES.next.appliesFrom,
+      youthUntil: RULES.next.youthUntil,
+      rentCap: RULES.next.rentCap,
+      status: RULES.next.status,
+      statusLabel: RULES.next.statusLabel,
+      source: RULES.next.source,
+      youth: youth,
+      base: nextBase,
+      excess: nextExcess,
+      rate: nextRate,
+      rateLabel: rateLabelOf(nextRate),
+      raw: nextRaw,
+      applied: nextApplied,
+      localTax: nextLocal,
+      effective: nextEffective,
+      capped: nextRaw > nextApplied,
+      baseGain: Math.max(0, nextBase - base),
+      rateGain: nextRate - rate,
+      diff: nextEffective - creditEffective,
+      spouse: null
+    };
+
     // ── 판정 ───────────────────────────────────────────────────────────
     var better = 'none';
     var diff = 0;
@@ -526,6 +601,21 @@
         capLeft: Math.max(0, RULES.rentCap - base),
         creditEffective: withLocal(sCredit).total
       };
+
+      // 2027년 지급분 — 부부 합산 한도도 1,400만원으로 확대(개정안 제95조의2 제2항)
+      var sBaseNext = Math.max(0, Math.min(sRent, Math.max(0, RULES.next.rentCap - nextBase)));
+      var sCreditNext = Math.round(sBaseNext * sRate);
+      nextYear.spouse = {
+        eligible: sEligible,
+        rent: sRent,
+        rate: sRate,
+        rateLabel: rateLabelOf(sRate),
+        base: sBaseNext,
+        credit: sCreditNext,
+        creditEffective: withLocal(sCreditNext).total,
+        capLeft: Math.max(0, RULES.next.rentCap - nextBase),
+        diff: withLocal(sCreditNext).total - withLocal(sCredit).total
+      };
     }
 
     return {
@@ -580,6 +670,7 @@
       better: better,
       diff: diff,
       spouse: spouse,
+      nextYear: nextYear,
       notes: notes
     };
   }
@@ -613,6 +704,14 @@
       L.push('· 배우자(주말부부) 추가공제: ' + fmtMan(r.spouse.base) + ' × ' + r.spouse.rateLabel + ' = ' + fmtWon(r.spouse.credit) +
         ' (부부 합산 월세 ' + fmtMan(r.spouse.combinedRent) + ', 한도 1,000만원)');
     }
+    if (r.nextYear) {
+      var n = r.nextYear;
+      L.push('· 2027년 지급분(한도 ' + fmtMan(n.rentCap) + (n.youth ? ' · 청년 17%' : '') + '): 세액공제 ' +
+        fmtWon(n.applied) + ' → 지방소득세 포함 ' + fmtWon(n.effective) +
+        (n.diff > 0 ? ' (2026년 지급분보다 ' + fmtWon(n.diff) + ' 증가)'
+          : (n.diff < 0 ? ' (2026년 지급분보다 ' + fmtWon(-n.diff) + ' 감소)' : ' (2026년 지급분과 같음)')));
+      L.push('  ※ 2027년 기준은 2026.12.2. 국회 의결 개정안(공포·시행령 확인 중)으로, 2027.1.1. 이후 지급분부터 적용됩니다.');
+    }
     if (opts.url) L.push('· 내 조건으로 다시 계산: ' + opts.url);
     L.push('※ ' + RULES.asOf + ' 기준 ' + RULES.lawName + '로 계산한 추정치입니다. 결정세액은 다른 소득공제·세액공제에 따라 달라집니다.');
     return L.join('\n');
@@ -623,6 +722,8 @@
     areaLimit: areaLimit,
     rentBase: rentBase,
     creditRate: creditRate,
+    creditRateNext: creditRateNext,
+    rateLabelOf: rateLabelOf,
     eligibility: eligibility,
     bracketOf: bracketOf,
     bracketTax: bracketTax,
