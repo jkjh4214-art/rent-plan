@@ -410,9 +410,9 @@
 
     /* 수치 카드 3개 */
     var cards = [
-      ['지방세 포함 실질', won(res.credit.effective), '세액공제 × 1.1'],
-      ['현금영수증으로', won(res.cashOption.effective), '추가 소득공제 ' + man(res.cash.deltaDeduction)],
-      ['차액', won(res.diff), res.better === 'credit' ? '세액공제 쪽 유리' : (res.better === 'cash' ? '현금영수증 쪽 유리' : '차이 없음')]
+      ['세액공제 (산출세액 기준)', won(res.credit.applied), res.rateLabel === '—' ? '공제율 없음' : res.rateLabel + ' 공제율'],
+      ['지방소득세 포함 실질', won(res.credit.effective), '세액공제 × 1.1'],
+      ['현금영수증으로', won(res.cashOption.effective), '추가 소득공제 ' + man(res.cash.deltaDeduction)]
     ];
     ctx.fillStyle = '#ffffff';
     roundRect(ctx, 64, 400, 952, 230, 24); ctx.fill();
@@ -422,23 +422,36 @@
     cards.forEach(function (c, i) {
       var x = 100 + i * 312;
       ctx.fillStyle = '#6b7482';
-      ctx.font = '600 21px ' + F;
-      ctx.fillText(c[0], x, 450);
-      ctx.fillStyle = i === 0 ? '#162f56' : (i === 2 ? '#b45309' : '#1c2330');
-      ctx.font = '800 40px ' + F;
-      ctx.fillText(c[1], x, 508);
+      ctx.font = '600 20px ' + F;
+      ctx.fillText(c[0], x, 448);
+      ctx.fillStyle = i === 1 ? '#162f56' : '#1c2330';
+      ctx.font = '800 38px ' + F;
+      ctx.fillText(c[1], x, 506);
       ctx.fillStyle = '#6b7482';
       ctx.font = '500 19px ' + F;
-      ctx.fillText(c[2], x, 548);
+      ctx.fillText(c[2], x, 546);
     });
+
+    /* 결론 */
+    ctx.fillStyle = res.better === 'cash' ? '#b45309' : '#162f56';
+    ctx.font = '800 30px ' + F;
+    var verdictLine = res.eligibility.eligible
+      ? (res.better === 'credit'
+          ? '월세 세액공제가 ' + won(res.diff) + ' 더 유리합니다'
+          : '현금영수증이 ' + won(res.diff) + ' 더 유리합니다')
+      : (res.cashOption.effective > 0
+          ? '현금영수증 소득공제로 ' + won(res.cashOption.effective) + ' 환급'
+          : '두 방법 모두 환급액이 없습니다');
+    ctx.fillText(verdictLine, 64, 682);
 
     /* 요건 요약 */
     ctx.fillStyle = '#1c2330';
     ctx.font = '800 28px ' + F;
-    ctx.fillText('내 요건', 64, 700);
+    ctx.fillText('내 요건 ' + res.eligibility.checks.filter(function (c) { return c.ok; }).length +
+      '/' + res.eligibility.checks.length + ' 충족', 64, 758);
     var rows = res.eligibility.checks.slice(0, 6);
     rows.forEach(function (c, i) {
-      var y = 748 + i * 44;
+      var y = 806 + i * 44;
       ctx.fillStyle = c.ok ? '#0f766e' : '#9a3412';
       ctx.font = '800 24px ' + F;
       ctx.fillText(c.ok ? '✓' : '!', 64, y);
@@ -448,13 +461,16 @@
       ctx.fillText(label, 96, y);
     });
 
-    /* 하단 */
-    ctx.fillStyle = '#6b7482';
+    /* 하단 안내 */
+    ctx.strokeStyle = '#e2e4e2';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.moveTo(64, 1096); ctx.lineTo(1016, 1096); ctx.stroke();
+    ctx.fillStyle = '#3c4552';
     ctx.font = '500 21px ' + F;
-    ctx.fillText('2026.12.14 기준 · 조세특례제한법 제95조의2 · 추정치', 64, H - 100);
-    ctx.fillStyle = '#162f56';
-    ctx.font = '700 21px ' + F;
-    ctx.fillText('jkjh4214-art.github.io/rent-plan', 64, H - 62);
+    ctx.fillText('2026년 귀속 · 세액공제 15~17% · 연 1,000만원 한도(세대주·배우자 합산)', 64, 1140);
+    ctx.fillStyle = '#6b7482';
+    ctx.font = '500 20px ' + F;
+    ctx.fillText('결정세액은 다른 소득공제·세액공제에 따라 달라지므로 참고용으로 쓰세요.', 64, 1176);
 
     cardDrawn = true;
   }
