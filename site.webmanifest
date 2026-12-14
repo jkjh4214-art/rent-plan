@@ -1,0 +1,14 @@
+{
+  "name": "월세플랜 — 월세 세액공제 vs 현금영수증 소득공제 계산기",
+  "short_name": "월세플랜",
+  "description": "2026년 귀속 월세 세액공제 요건과 현금영수증 소득공제 중 유리한 쪽을 계산합니다.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f7f7f4",
+  "theme_color": "#1d3f72",
+  "lang": "ko-KR",
+  "icons": [
+    { "src": "favicon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}
